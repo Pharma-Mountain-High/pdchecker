@@ -128,7 +128,7 @@ result <- check_test_window(testwp_dates)
 \code{\link{get_rand_date}} / \code{\link{get_first_dose_date}} /
 \code{\link{get_cyc_dose_date}} for date extraction
 
-Other data preparation:
-\code{\link[=prepare_test_data]{prepare_test_data()}}
+Other data preparation: 
+\code{\link{prepare_test_data}()}
 }
 \concept{data preparation}

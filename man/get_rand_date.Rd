@@ -61,11 +61,11 @@ rd_dates <- get_rand_date(data)
 \code{\link{get_cyc_dose_date}} for extracting per-visit dosing dates
 \code{\link{prepare_test_data}} for attaching rd_date to prepared test data
 
-Other date extraction:
-\code{\link[=get_cyc_dose_date]{get_cyc_dose_date()}},
-\code{\link[=get_eos_date]{get_eos_date()}},
-\code{\link[=get_eot_date]{get_eot_date()}},
-\code{\link[=get_first_dose_date]{get_first_dose_date()}},
-\code{\link[=get_last_dose_date]{get_last_dose_date()}}
+Other date extraction: 
+\code{\link{get_cyc_dose_date}()},
+\code{\link{get_eos_date}()},
+\code{\link{get_eot_date}()},
+\code{\link{get_first_dose_date}()},
+\code{\link{get_last_dose_date}()}
 }
 \concept{date extraction}

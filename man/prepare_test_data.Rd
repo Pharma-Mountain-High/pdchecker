@@ -236,7 +236,7 @@ result <- check_missing_test(data = lb_prepared)
 \code{\link{generate_test_window_dates}} for deriving test windows
 \code{\link{get_rand_date}} / \code{\link{get_cyc_dose_date}} for date extraction
 
-Other data preparation:
-\code{\link[=generate_test_window_dates]{generate_test_window_dates()}}
+Other data preparation: 
+\code{\link{generate_test_window_dates}()}
 }
 \concept{data preparation}
