@@ -286,6 +286,16 @@ prepare_test_data <- function(data,
   return(combined)
 }
 
+# is_blank -------------------------------------------------------------------
+# Treat NULL, NA, or a single empty string as "not specified".
+# Used by prepare_single_test_data so that a per-dataset character argument
+# (e.g. test_time_var = c(LB="LBTIM", VS=NA, EG="EG2TIM", PE1="")) means
+# "this dataset does not need that variable" -> derived column set to NA,
+# without a spurious "column not found" warning.
+is_blank <- function(x) {
+  is.null(x) || (length(x) == 1 && (is.na(x) || x == ""))
+}
+
 # align_arg ------------------------------------------------------------------
 align_arg <- function(x, ds_names, n_ds, arg_name, list_mode = FALSE) {
   if (is.null(x)) {
@@ -509,10 +519,10 @@ prepare_single_test_data <- function(data,
     mutate(VISITNUM = as.character(VISITNUM))
 
   # Handle test_cat_var
-  if (!is.null(test_cat_var) && test_cat_var != "" && test_cat_var %in% names(test_data_standard)) {
+  if (!is_blank(test_cat_var) && test_cat_var %in% names(test_data_standard)) {
     test_data_standard$TESTCAT_orig <- test_data_standard[[test_cat_var]]
   } else {
-    if (!is.null(test_cat_var) && test_cat_var != "" && !test_cat_var %in% names(test_data_standard)) {
+    if (!is_blank(test_cat_var) && !test_cat_var %in% names(test_data_standard)) {
       warning(
         paste0("Column not found in test dataset '", test_dataset, "': ", test_cat_var, ", TESTCAT will be set to NA")
       )
@@ -535,7 +545,7 @@ prepare_single_test_data <- function(data,
   # ============================================================================
 
   # TBNAME
-  if (!is.null(tb_name_var) && tb_name_var != "" && tb_name_var %in% names(merged_data)) {
+  if (!is_blank(tb_name_var) && tb_name_var %in% names(merged_data)) {
     merged_data$TBNAME <- merged_data[[tb_name_var]]
   } else {
     merged_data$TBNAME <- test_dataset
@@ -544,10 +554,10 @@ prepare_single_test_data <- function(data,
   # TESTCAT already exists from skeleton (via config), no additional handling needed
 
   # TESTDE
-  if (!is.null(test_de_var) && test_de_var != "" && test_de_var %in% names(merged_data)) {
+  if (!is_blank(test_de_var) && test_de_var %in% names(merged_data)) {
     merged_data$TESTDE <- as.character(merged_data[[test_de_var]])
   } else {
-    if (!is.null(test_de_var) && test_de_var != "" && !test_de_var %in% names(merged_data)) {
+    if (!is_blank(test_de_var) && !test_de_var %in% names(merged_data)) {
       warning(
         paste0("Column not found in test dataset '", test_dataset, "': ", test_de_var, ", TESTDE will be set to NA")
       )
@@ -556,30 +566,34 @@ prepare_single_test_data <- function(data,
   }
 
   # TESTYN
-  if (test_yn_var %in% names(merged_data)) {
+  if (!is_blank(test_yn_var) && test_yn_var %in% names(merged_data)) {
     merged_data$TESTYN <- as.character(merged_data[[test_yn_var]])
   } else {
-    warning(
-      paste0("Column not found in test dataset '", test_dataset, "': ", test_yn_var, ", TESTYN will be set to NA")
-    )
+    if (!is_blank(test_yn_var) && !test_yn_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_yn_var, ", TESTYN will be set to NA")
+      )
+    }
     merged_data$TESTYN <- NA_character_
   }
 
   # TESTDAT
-  if (test_date_var %in% names(merged_data)) {
+  if (!is_blank(test_date_var) && test_date_var %in% names(merged_data)) {
     merged_data$TESTDAT <- merged_data[[test_date_var]]
   } else {
-    warning(
-      paste0("Column not found in test dataset '", test_dataset, "': ", test_date_var, ", TESTDAT will be set to NA")
-    )
+    if (!is_blank(test_date_var) && !test_date_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_date_var, ", TESTDAT will be set to NA")
+      )
+    }
     merged_data$TESTDAT <- NA
   }
 
   # TESTTIM
-  if (!is.null(test_time_var) && test_time_var != "" && test_time_var %in% names(merged_data)) {
+  if (!is_blank(test_time_var) && test_time_var %in% names(merged_data)) {
     merged_data$TESTTIM <- as.character(merged_data[[test_time_var]])
   } else {
-    if (!is.null(test_time_var) && test_time_var != "" && !test_time_var %in% names(merged_data)) {
+    if (!is_blank(test_time_var) && !test_time_var %in% names(merged_data)) {
       warning(
         paste0("Column not found in test dataset '", test_dataset, "': ", test_time_var, ", TESTTIM will be set to NA")
       )
@@ -588,16 +602,18 @@ prepare_single_test_data <- function(data,
   }
 
   # ORRES
-  if (test_result_var %in% names(merged_data)) {
+  if (!is_blank(test_result_var) && test_result_var %in% names(merged_data)) {
     if (test_result_var != "ORRES") {
       merged_data$ORRES <- as.character(merged_data[[test_result_var]])
     } else {
       merged_data$ORRES <- as.character(merged_data$ORRES)
     }
   } else {
-    warning(
-      paste0("Column not found in test dataset '", test_dataset, "': ", test_result_var, ", ORRES will be set to NA")
-    )
+    if (!is_blank(test_result_var) && !test_result_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_result_var, ", ORRES will be set to NA")
+      )
+    }
     merged_data$ORRES <- NA_character_
   }
 

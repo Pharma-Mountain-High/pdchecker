@@ -1340,3 +1340,97 @@ test_that("B14 unnamed test_dataset aligns arguments by position", {
   expect_setequal(unique(result$TBNAME), c("LB", "VSLONG"))
   expect_equal(nrow(result), 18)
 })
+
+
+test_that("B15 NA per-dataset variable marks that dataset as not specified", {
+  data <- create_two_dataset_data()
+  # Give both datasets a time column so LB keeps a value while VS=NA means "skip"
+  data$LB$LBTIM <- format(data$LB$LBDAT, "%H:%M:%S")
+  data$VSLONG$VSTIM <- format(data$VSLONG$VSDAT, "%H:%M:%S")
+  config_df <- create_multi_config()
+
+  expect_no_warning(
+    result <- prepare_test_data(
+      data = data,
+      test_dataset = c(LB = "LB", VS = "VSLONG"),
+      test_date_var = c(LB = "LBDAT", VS = "VSDAT"),
+      test_time_var = c(LB = "LBTIM", VS = NA),
+      test_yn_var = c(LB = "YN", VS = "VSYN"),
+      test_result_var = c(LB = "ORRES", VS = "VSORRES"),
+      test_cat_var = c(LB = "LBCAT", VS = "TNAME"),
+      test_de_var = c(LB = "LBTEST", VS = "VSTEST"),
+      config_cat = list(LB = "CBC", VS = "VS"),
+      config = config_df
+    )
+  )
+
+  lb_rows <- result[result$TBNAME == "LB", ]
+  vs_rows <- result[result$TBNAME == "VSLONG", ]
+
+  # LB still maps its time column; VSLONG (VS=NA) leaves TESTTIM entirely NA
+  expect_true(any(!is.na(lb_rows$TESTTIM)))
+  expect_true(all(is.na(vs_rows$TESTTIM)))
+})
+
+
+test_that("B16 empty-string per-dataset variable marks that dataset as not specified", {
+  data <- create_two_dataset_data()
+  data$LB$LBTIM <- format(data$LB$LBDAT, "%H:%M:%S")
+  data$VSLONG$VSTIM <- format(data$VSLONG$VSDAT, "%H:%M:%S")
+  config_df <- create_multi_config()
+
+  expect_no_warning(
+    result <- prepare_test_data(
+      data = data,
+      test_dataset = c(LB = "LB", VS = "VSLONG"),
+      test_date_var = c(LB = "LBDAT", VS = "VSDAT"),
+      test_time_var = c(LB = "LBTIM", VS = ""),
+      test_yn_var = c(LB = "YN", VS = "VSYN"),
+      test_result_var = c(LB = "ORRES", VS = "VSORRES"),
+      test_cat_var = c(LB = "LBCAT", VS = "TNAME"),
+      test_de_var = c(LB = "LBTEST", VS = "VSTEST"),
+      config_cat = list(LB = "CBC", VS = "VS"),
+      config = config_df
+    )
+  )
+
+  lb_rows <- result[result$TBNAME == "LB", ]
+  vs_rows <- result[result$TBNAME == "VSLONG", ]
+
+  expect_true(any(!is.na(lb_rows$TESTTIM)))
+  expect_true(all(is.na(vs_rows$TESTTIM)))
+})
+
+
+test_that("B17 mixed NA / empty-string per dataset, multiple vars at once", {
+  data <- create_two_dataset_data()
+  data$LB$LBTIM <- format(data$LB$LBDAT, "%H:%M:%S")
+  data$VSLONG$VSTIM <- format(data$VSLONG$VSDAT, "%H:%M:%S")
+  config_df <- create_multi_config()
+
+  # VS=NA (time) and VS="" (yn): both mean "not specified" for VSLONG,
+  # while LB keeps real values. Exercises NA and "" together.
+  expect_no_warning(
+    result <- prepare_test_data(
+      data = data,
+      test_dataset = c(LB = "LB", VS = "VSLONG"),
+      test_date_var = c(LB = "LBDAT", VS = "VSDAT"),
+      test_time_var = c(LB = "LBTIM", VS = NA),
+      test_yn_var = c(LB = "YN", VS = ""),
+      test_result_var = c(LB = "ORRES", VS = "VSORRES"),
+      test_cat_var = c(LB = "LBCAT", VS = "TNAME"),
+      test_de_var = c(LB = "LBTEST", VS = "VSTEST"),
+      config_cat = list(LB = "CBC", VS = "VS"),
+      config = config_df
+    )
+  )
+
+  vs_rows <- result[result$TBNAME == "VSLONG", ]
+  lb_rows <- result[result$TBNAME == "LB", ]
+
+  expect_true(all(is.na(vs_rows$TESTTIM)))
+  expect_true(all(is.na(vs_rows$TESTYN)))
+  expect_true(any(!is.na(vs_rows$ORRES)))
+  expect_true(any(!is.na(lb_rows$TESTTIM)))
+  expect_true(any(!is.na(lb_rows$TESTYN)))
+})
