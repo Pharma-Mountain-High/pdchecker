@@ -541,7 +541,7 @@ planned_dates <- generate_planned_visit_dates(
 
 ### 4.2 prepare_test_data() — 准备检查项数据
 
-从数据列表中提取指定的检查数据集，与访视数据合并，生成标准化的数据框供检查项相关检查使用。
+从数据列表中提取一个或多个检查数据集，分别与访视数据合并并标准化变量。传入多个数据集时，结果会自动按行合并为一个数据框，供检查项缺失和超窗检查使用。
 
 > **`config` 参数说明**：`config` 既可以传 `read_testconfig_file()` 的输出，也可以传 `read_testwp_file()` 的输出（详见 [7 章开头](#7-检查项合规类检查)）。两者的功能关系是**后者包含前者**——用 `read_testwp_file()` 的输出作 `config` 时，`prepare_test_data()` 生成的窗口规则列会被保留下来，既能判断检查项缺失，也能进一步判断检查项超窗；而 `read_testconfig_file()` 的输出不包含窗口规则列，只能判断检查项缺失。两者唯一需要保证不同之处是**外部配置文件格式**（列表式 vs 矩阵式）。
 
@@ -550,23 +550,23 @@ planned_dates <- generate_planned_visit_dates(
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `data` | 列表 | （必填） | 临床数据列表 |
-| `test_dataset` | 字符串 | （必填） | 要提取的检查数据集名称（如 `"LB"`） |
-| `test_date_var` | 字符串 | `"LBDAT"` | 检查日期变量 |
-| `test_time_var` | 字符串 | `NULL` | 检查时间变量（可为空） |
-| `test_yn_var` | 字符串 | `"YN"` | 是否执行变量 |
-| `test_result_var` | 字符串 | `"ORRES"` | 检查结果变量 |
-| `test_cat_var` | 字符串 | `"LBCAT"` | 检查类别变量 |
-| `test_de_var` | 字符串 | `NULL` | 检查指标变量（用于指标级别检查） |
-| `tb_name_var` | 字符串 | `NULL` | 表名变量（为 NULL 时使用 `test_dataset` 值） |
+| `test_dataset` | 字符向量 | （必填） | 要提取的一个或多个检查数据集名称（如 `"LB"`）；值必须是 `data` 列表中的数据集名称 |
+| `test_date_var` | 字符串或向量 | `"LBDAT"` | 检查日期变量；多数据集时按名称或位置对齐 |
+| `test_time_var` | 字符串或向量 | `NULL` | 检查时间变量；可为空，多数据集时按名称或位置对齐 |
+| `test_yn_var` | 字符串或向量 | `"YN"` | 是否执行变量；多数据集时按名称或位置对齐 |
+| `test_result_var` | 字符串或向量 | `"ORRES"` | 检查结果变量；多数据集时按名称或位置对齐 |
+| `test_cat_var` | 字符串或向量 | `"LBCAT"` | 检查类别变量；多数据集时按名称或位置对齐 |
+| `test_de_var` | 字符串或向量 | `NULL` | 检查指标变量（用于指标级别检查）；多数据集时按名称或位置对齐 |
+| `tb_name_var` | 字符串或向量 | `NULL` | 表名变量；为 NULL、NA 或空字符串时使用 `test_dataset` 值 |
 | `sv_dataset` | 字符串 | `"SV"` | 访视数据集名称 |
 | `sv_visit_var` | 字符串 | `"VISIT"` | 访视名称变量 |
 | `sv_visitnum_var` | 字符串 | `"VISITNUM"` | 访视编号变量 |
 | `sv_date_var` | 字符串 | `"SVDAT"` | 访视日期变量 |
 | `config` | 数据框 | `NULL` | 检查配置（`read_testconfig_file()` 的返回值），为 NULL 时自动查找环境中的 `testconfig` 变量 |
-| `config_cat` | 字符向量 | `NULL` | 只检查指定的检查类别（为 NULL 时检查全部） |
-| `filter_cond` | 字符串 | `NULL` | 受试者筛选条件 |
+| `config_cat` | 字符向量或列表 | `NULL` | 只检查指定的检查类别（为 NULL 时检查全部）；多数据集时可用列表分别指定 |
+| `filter_cond` | 字符串或列表 | `NULL` | 受试者筛选条件；多数据集时可用列表分别指定 |
 
-**返回值：** 标准化的数据框，列名统一为 `SUBJID`、`VISIT`、`VISITNUM`、`TBNAME`、`TESTCAT`、`TESTDE`、`TESTYN`、`TESTDAT`、`TESTTIM`、`ORRES` 等。
+**返回值：** 标准化的数据框，列名统一为 `SUBJID`、`VISIT`、`VISITNUM`、`TBNAME`、`TESTCAT`、`TESTDE`、`TESTYN`、`TESTDAT`、`TESTTIM`、`ORRES` 等。多数据集结果按行合并，保留第一个结果的列顺序，后续结果独有的列追加在末尾。
 
 ```r
 testconfig <- read_testconfig_file("test_config.xlsx", visitcode = visitcode)
@@ -617,6 +617,82 @@ prepared_vs <- prepare_test_data(data,
   config_cat = c("生命体征")
 )
 
+```
+
+#### 多数据集检查准备
+
+`prepare_test_data()` 可以一次处理 LB、VSLONG、EGLONG 等多个检查数据集。推荐使用**命名向量**对齐各数据集的变量映射参数，避免顺序错位：
+
+```r
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c(LB = "LB", VS = "VSLONG", EG = "EGLONG"),
+  test_date_var = c(LB = "LBDAT", VS = "VSDAT", EG = "EGDAT"),
+  test_time_var = c(LB = "LBTIM", VS = NA, EG = ""),
+  test_yn_var = c(LB = "LBYN", VS = "VSYN", EG = "EGPERF"),
+  test_result_var = c(
+    LB = "LBORRES", VS = "VSORRES", EG = "EGORRES"
+  ),
+  test_cat_var = c(LB = "LBCAT", VS = "TNAME", EG = "TNAME"),
+  test_de_var = c(LB = "LBTEST", VS = "VSTEST", EG = "EGTEST"),
+  tb_name_var = NULL,
+  config_cat = list(
+    LB = c("血常规", "血生化", "尿常规", "凝血功能"),
+    VS = "生命体征",
+    EG = "12-导联心电图"
+  ),
+  filter_cond = "DSRAND|DSRANDYN=='是'",
+  config = testconfig
+)
+
+# 合并后的结果可直接用于下游检查
+missing_tests <- check_missing_test(prepared_tests)
+```
+
+其中 `test_dataset` 的**值**必须是 `data` 列表中的数据集名称，所有数据集共享同一个 `config`。若使用 `read_testwp_file()` 的输出作为 `config`，还可以继续调用 `generate_test_window_dates()` 和 `check_test_window()` 进行超窗检查。
+
+**多数据集参数规则：**
+
+| 参数类型 | 用法 |
+| --- | --- |
+| 7 个变量映射参数：`test_date_var`、`test_time_var`、`test_yn_var`、`test_result_var`、`test_cat_var`、`test_de_var`、`tb_name_var` | 命名向量按 `test_dataset` 的名字对齐；无名单值复用于所有数据集；无名等长向量按顺序对齐 |
+| `config_cat` | 命名 list 按名字对齐；无名单值向量复用于所有数据集；无名等长 list 按顺序对齐 |
+| `filter_cond` | 命名 list 按名字对齐；无名字符串复用于所有数据集；无名等长 list 按顺序对齐 |
+| `config` | 始终为一份共享的数据框，不参与名字或位置对齐 |
+
+- 命名参数的名字集合必须与 `test_dataset` 的名字集合一致，但顺序可以不同。
+- 对单个数据集，变量映射参数取 `NULL`、`NA` 或 `""` 均表示“不指定该变量”，对应派生列设为 `NA`，不会因缺少该列产生警告。
+- `tb_name_var = NULL`、`NA` 或 `""` 时，`TBNAME` 使用 `test_dataset` 的**值**，例如 `"LB"`、`"VSLONG"`。
+- 只传入一个 `test_dataset` 时保持原有单数据集行为；例如 `config_cat = c("血常规", "血生化")` 仍表示同时筛选多个类别。
+
+以下示例展示**无名单值复用**和**按位置对齐**。为了减少顺序错位，实际使用时更推荐上面的命名方式：
+
+```r
+# 两个数据集共用结果变量名、检查类别和筛选条件
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c(LB = "LB", VS = "VSLONG"),
+  test_date_var = c(LB = "LBDAT", VS = "VSDAT"),
+  test_cat_var = c(LB = "LBCAT", VS = "TNAME"),
+  test_result_var = "ORRES",
+  config_cat = c("血常规", "血生化"),
+  filter_cond = "DSRAND|DSRANDYN=='是'",
+  config = testconfig
+)
+
+# test_dataset 无名字时，各参数按位置一一对应
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c("LB", "VSLONG"),
+  test_date_var = c("LBDAT", "VSDAT"),
+  test_cat_var = c("LBCAT", "TNAME"),
+  test_result_var = c("LBORRES", "VSORRES"),
+  test_yn_var = c("LBYN", "VSYN"),
+  test_de_var = c("LBTEST", "VSTEST"),
+  config_cat = list(c("血常规", "血生化"), "生命体征"),
+  filter_cond = "DSRAND|DSRANDYN=='是'",
+  config = testconfig
+)
 ```
 
 **`filter_cond` 筛选受试者：** 格式为 `"数据集名|筛选表达式"`，多条件用分号分隔（取交集）。

@@ -32,26 +32,26 @@ prepare_test_data(
 \item{data}{List containing all clinical trial datasets}
 
 \item{test_dataset}{Character vector, test dataset name(s) to extract (e.g. "LB").
-Can be a named vector to prepare multiple datasets at once. When named,
-other per-dataset arguments should use the same names for alignment.}
+Values must be names of elements in \code{data}. Use a named vector to align
+per-dataset arguments by name, or an unnamed vector to align by position.}
 
-\item{test_date_var}{Character string, original test date variable (default: "LBDAT")}
+\item{test_date_var}{Character string or vector, original test date variable (default: "LBDAT")}
 
-\item{test_time_var}{Character string, original test time variable (default: NULL).
-If NULL or empty, TESTTIM column will be NA}
+\item{test_time_var}{Character string or vector, original test time variable (default: NULL).
+If NULL, NA or empty, TESTTIM column will be NA}
 
-\item{test_yn_var}{Character string, original test performed variable (default: "YN")}
+\item{test_yn_var}{Character string or vector, original test performed variable (default: "YN")}
 
-\item{test_result_var}{Character string, original test result variable (default: "ORRES")}
+\item{test_result_var}{Character string or vector, original test result variable (default: "ORRES")}
 
-\item{test_cat_var}{Character string, original test category variable (default: "LBCAT").
-If NULL or empty, TESTCAT column will be NA}
+\item{test_cat_var}{Character string or vector, original test category variable (default: "LBCAT").
+If NULL, NA or empty, TESTCAT column will be NA}
 
-\item{test_de_var}{Character string, original test name variable (default: NULL).
-If NULL or empty, TESTDE column will be NA. Used for specific test names}
+\item{test_de_var}{Character string or vector, original test name variable (default: NULL).
+If NULL, NA or empty, TESTDE column will be NA. Used for specific test names}
 
-\item{tb_name_var}{Character string, original dataset name variable (default: NULL).
-If NULL or empty, TBNAME column uses test_dataset value (e.g., "LB")}
+\item{tb_name_var}{Character string or vector, original dataset name variable (default: NULL).
+If NULL, NA or empty, TBNAME column uses test_dataset value (e.g., "LB")}
 
 \item{sv_dataset}{Character string, visit dataset name (default: "SV")}
 
@@ -81,12 +81,16 @@ are always attached from \code{data} via \code{\link{get_rand_date}},
 (NA when the source datasets are absent; times NA when
 \code{ex_time_var} is NULL)}
 
-\item{config_cat}{Character vector, test categories to filter from config (default: NULL).
+\item{config_cat}{Character vector or list, test categories to filter from config (default: NULL).
 If NULL, uses all TESTCAT in config;
-If provided (e.g., c("CBC", "Chemistry")), only uses those TESTCAT records}
+If provided (e.g., c("CBC", "Chemistry")), only uses those TESTCAT records.
+For multiple datasets, use a named or unnamed list to specify categories
+separately, or an unnamed vector to reuse the same categories}
 
-\item{filter_cond}{Character string, subject filter condition (default: NULL).
-multiple conditions separated by semicolons (intersection/AND logic):
+\item{filter_cond}{Character string or list, subject filter condition (default: NULL).
+For multiple datasets, use a named or unnamed list to specify conditions
+separately, or an unnamed string to reuse the same condition.
+Multiple conditions separated by semicolons (intersection/AND logic):
 \itemize{
 \item "ENROL|ENRYN=='Y'" - Filter enrolled subjects
 \item "SUBJECT|SEX=='M'" - Filter males from SUBJECT dataset
@@ -133,9 +137,10 @@ present when config contains them (e.g. from \code{\link{read_testwp_file}})}
 Note: SV dataset only keeps SUBJID, VISIT, VISITNUM, SVDAT in output
 }
 \description{
-Extract specified test dataset from a list of all data, merge with visit dataset,
-and create standardized column names (TBNAME, TESTCAT, TESTDE, TESTDAT, TESTTIM, TESTYN, ORRES)
-for subsequent missing test checks.
+Extract one or more test datasets from a list of all data, merge them with
+the visit dataset, and create standardized column names (TBNAME, TESTCAT,
+TESTDE, TESTDAT, TESTTIM, TESTYN, ORRES) for subsequent missing test checks.
+Results from multiple datasets are row-bound into one data frame.
 }
 \details{
 \subsection{Usage Workflow}{
@@ -170,7 +175,7 @@ result <- check_missing_test(
 
 \subsection{Data Processing Logic}{
 \enumerate{
-\item Extract specified test dataset (e.g. "LB") from data list
+\item Extract specified test dataset(s) (e.g. "LB") from data list
 \item Extract visit dataset (default "SV") from data list, keeping only:
 SUBJID, VISIT, VISITNUM, SVDAT
 \item Left join test dataset to visit dataset by SUBJID, VISIT, VISITNUM
@@ -186,7 +191,31 @@ SUBJID, VISIT, VISITNUM, SVDAT
 }
 \item Return dataset with original test columns and derived columns in order:
 SUBJID, VISIT, VISITNUM, TBNAME, TESTCAT, TESTDE, TESTYN, TESTDAT, TESTTIM, ORRES, other original columns
+\item For multiple datasets, row-bind the individual results and preserve the
+column order of the first result, appending columns unique to later results
 }
+}
+
+\subsection{Multiple Datasets}{
+
+For multiple datasets, \code{test_dataset} may be named or unnamed. Named
+per-dataset arguments are aligned with the names of \code{test_dataset},
+regardless of their order. Unnamed arguments of length one (including
+\code{NULL}) are reused across datasets; unnamed arguments with one element per
+dataset are aligned by position. \code{config_cat} and \code{filter_cond} use lists
+when different values are needed for each dataset. A single \code{config} data
+frame is shared by all datasets.
+
+The seven variable-mapping arguments (\code{test_date_var}, \code{test_time_var},
+\code{test_yn_var}, \code{test_result_var}, \code{test_cat_var}, \code{test_de_var}, and
+\code{tb_name_var}) accept \code{NULL}, \code{NA}, or \code{""} to indicate that a variable is
+not specified. The corresponding derived column is set to \code{NA} without a
+missing-column warning. For \code{tb_name_var}, \code{TBNAME} falls back to the value
+of \code{test_dataset} instead.
+
+A single \code{test_dataset} bypasses multi-dataset alignment and retains the
+original calling conventions. In particular, an unnamed multi-element
+\code{config_cat} vector selects multiple categories for that dataset.
 }
 
 \subsection{Notes}{
@@ -224,8 +253,45 @@ eg_prepared <- prepare_test_data(
   filter_cond = "ENROL|ENRYN=='Y'"
 )
 
+# Prepare multiple datasets and combine them by row
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c(LB = "LB", VS = "VSLONG", EG = "EGLONG"),
+  test_date_var = c(LB = "LBDAT", VS = "VSDAT", EG = "EGDAT"),
+  test_time_var = c(LB = "LBTIM", VS = NA, EG = ""),
+  test_yn_var = c(LB = "LBYN", VS = "VSYN", EG = "EGPERF"),
+  test_result_var = c(
+    LB = "LBORRES", VS = "VSORRES", EG = "EGORRES"
+  ),
+  test_cat_var = c(LB = "LBCAT", VS = "TNAME", EG = "TNAME"),
+  test_de_var = c(LB = "LBTEST", VS = "VSTEST", EG = "EGTEST"),
+  tb_name_var = NULL,
+  config_cat = list(
+    LB = c("CBC", "Chemistry"),
+    VS = "Vital signs",
+    EG = "12-lead ECG"
+  ),
+  filter_cond = "DSRAND|DSRANDYN=='Y'",
+  config = testconfig
+)
+
+# Unnamed single values are reused; unnamed equal-length arguments align
+# by position. Named arguments are recommended to avoid positional mistakes.
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c("LB", "VSLONG"),
+  test_date_var = c("LBDAT", "VSDAT"),
+  test_cat_var = c("LBCAT", "TNAME"),
+  test_result_var = c("LBORRES", "VSORRES"),
+  test_yn_var = c("LBYN", "VSYN"),
+  test_de_var = c("LBTEST", "VSTEST"),
+  config_cat = list(c("CBC", "Chemistry"), "Vital signs"),
+  filter_cond = "DSRAND|DSRANDYN=='Y'",
+  config = testconfig
+)
+
 # Then check for missing tests
-result <- check_missing_test(data = lb_prepared)
+result <- check_missing_test(data = prepared_tests)
 }
 
 }
