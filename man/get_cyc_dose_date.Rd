@@ -86,11 +86,11 @@ cyc_dose_dates <- get_cyc_dose_date(data, ex_time_var = "EXSTTIM")
 \code{\link{get_rand_date}} for extracting randomization dates
 \code{\link{prepare_test_data}} for attaching cyc_dose_date to prepared test data
 
-Other date extraction:
-\code{\link[=get_eos_date]{get_eos_date()}},
-\code{\link[=get_eot_date]{get_eot_date()}},
-\code{\link[=get_first_dose_date]{get_first_dose_date()}},
-\code{\link[=get_last_dose_date]{get_last_dose_date()}},
-\code{\link[=get_rand_date]{get_rand_date()}}
+Other date extraction: 
+\code{\link{get_eos_date}()},
+\code{\link{get_eot_date}()},
+\code{\link{get_first_dose_date}()},
+\code{\link{get_last_dose_date}()},
+\code{\link{get_rand_date}()}
 }
 \concept{date extraction}

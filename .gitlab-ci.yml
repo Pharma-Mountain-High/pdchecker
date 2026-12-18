@@ -7,7 +7,7 @@ workflow:
 include:
   # 👈 1. 引入你刚刚调通语法检查的、属于你们组的纯文本模板库
   - project: mountain-high/r-pkg-template-main
-    ref: main
+    ref: test-wqh
     file: /templates/standard.gitlab-ci.yml
 
 variables:

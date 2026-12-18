@@ -1,9 +1,10 @@
 #' Prepare Test Data for Missing Test Checks
 #'
 #' @description
-#' Extract specified test dataset from a list of all data, merge with visit dataset,
-#' and create standardized column names (TBNAME, TESTCAT, TESTDE, TESTDAT, TESTTIM, TESTYN, ORRES)
-#' for subsequent missing test checks.
+#' Extract one or more test datasets from a list of all data, merge them with
+#' the visit dataset, and create standardized column names (TBNAME, TESTCAT,
+#' TESTDE, TESTDAT, TESTTIM, TESTYN, ORRES) for subsequent missing test checks.
+#' Results from multiple datasets are row-bound into one data frame.
 #'
 #' @details
 #' ## Usage Workflow
@@ -38,7 +39,7 @@
 #'
 #' ## Data Processing Logic
 #'
-#' 1. Extract specified test dataset (e.g., "LB") from data list
+#' 1. Extract specified test dataset(s) (e.g. "LB") from data list
 #' 2. Extract visit dataset (default "SV") from data list, keeping only:
 #'    SUBJID, VISIT, VISITNUM, SVDAT
 #' 3. Left join test dataset to visit dataset by SUBJID, VISIT, VISITNUM
@@ -52,6 +53,29 @@
 #'    - ORRES: Test result (mapped from original result column)
 #' 5. Return dataset with original test columns and derived columns in order:
 #'    SUBJID, VISIT, VISITNUM, TBNAME, TESTCAT, TESTDE, TESTYN, TESTDAT, TESTTIM, ORRES, other original columns
+#' 6. For multiple datasets, row-bind the individual results and preserve the
+#'    column order of the first result, appending columns unique to later results
+#'
+#' ## Multiple Datasets
+#'
+#' For multiple datasets, `test_dataset` may be named or unnamed. Named
+#' per-dataset arguments are aligned with the names of `test_dataset`,
+#' regardless of their order. Unnamed arguments of length one (including
+#' `NULL`) are reused across datasets; unnamed arguments with one element per
+#' dataset are aligned by position. `config_cat` and `filter_cond` use lists
+#' when different values are needed for each dataset. A single `config` data
+#' frame is shared by all datasets.
+#'
+#' The seven variable-mapping arguments (`test_date_var`, `test_time_var`,
+#' `test_yn_var`, `test_result_var`, `test_cat_var`, `test_de_var`, and
+#' `tb_name_var`) accept `NULL`, `NA`, or `""` to indicate that a variable is
+#' not specified. The corresponding derived column is set to `NA` without a
+#' missing-column warning. For `tb_name_var`, `TBNAME` falls back to the value
+#' of `test_dataset` instead.
+#'
+#' A single `test_dataset` bypasses multi-dataset alignment and retains the
+#' original calling conventions. In particular, an unnamed multi-element
+#' `config_cat` vector selects multiple categories for that dataset.
 #'
 #' ## Notes
 #'
@@ -62,18 +86,20 @@
 #' - Derived columns are placed first for easy viewing
 #'
 #' @param data List containing all clinical trial datasets
-#' @param test_dataset Character string, test dataset name to extract (e.g., "LB")
-#' @param test_date_var Character string, original test date variable (default: "LBDAT")
-#' @param test_time_var Character string, original test time variable (default: NULL).
-#'   If NULL or empty, TESTTIM column will be NA
-#' @param test_yn_var Character string, original test performed variable (default: "YN")
-#' @param test_result_var Character string, original test result variable (default: "ORRES")
-#' @param test_cat_var Character string, original test category variable (default: "LBCAT").
-#'   If NULL or empty, TESTCAT column will be NA
-#' @param test_de_var Character string, original test name variable (default: NULL).
-#'   If NULL or empty, TESTDE column will be NA. Used for specific test names
-#' @param tb_name_var Character string, original dataset name variable (default: NULL).
-#'   If NULL or empty, TBNAME column uses test_dataset value (e.g., "LB")
+#' @param test_dataset Character vector, test dataset name(s) to extract (e.g. "LB").
+#'   Values must be names of elements in `data`. Use a named vector to align
+#'   per-dataset arguments by name, or an unnamed vector to align by position.
+#' @param test_date_var Character string or vector, original test date variable (default: "LBDAT")
+#' @param test_time_var Character string or vector, original test time variable (default: NULL).
+#'   If NULL, NA or empty, TESTTIM column will be NA
+#' @param test_yn_var Character string or vector, original test performed variable (default: "YN")
+#' @param test_result_var Character string or vector, original test result variable (default: "ORRES")
+#' @param test_cat_var Character string or vector, original test category variable (default: "LBCAT").
+#'   If NULL, NA or empty, TESTCAT column will be NA
+#' @param test_de_var Character string or vector, original test name variable (default: NULL).
+#'   If NULL, NA or empty, TESTDE column will be NA. Used for specific test names
+#' @param tb_name_var Character string or vector, original dataset name variable (default: NULL).
+#'   If NULL, NA or empty, TBNAME column uses test_dataset value (e.g., "LB")
 #' @param sv_dataset Character string, visit dataset name (default: "SV")
 #' @param sv_visit_var Character string, visit name variable in visit dataset (default: "VISIT")
 #' @param sv_visitnum_var Character string, visit number variable in visit dataset (default: "VISITNUM")
@@ -97,11 +123,15 @@
 #'   \code{\link{get_first_dose_date}} and \code{\link{get_cyc_dose_date}}
 #'   (NA when the source datasets are absent; times NA when
 #'   \code{ex_time_var} is NULL)
-#' @param config_cat Character vector, test categories to filter from config (default: NULL).
+#' @param config_cat Character vector or list, test categories to filter from config (default: NULL).
 #'   If NULL, uses all TESTCAT in config;
-#'   If provided (e.g., c("CBC", "Chemistry")), only uses those TESTCAT records
-#' @param filter_cond Character string, subject filter condition (default: NULL).
-#'   multiple conditions separated by semicolons (intersection/AND logic):
+#'   If provided (e.g., c("CBC", "Chemistry")), only uses those TESTCAT records.
+#'   For multiple datasets, use a named or unnamed list to specify categories
+#'   separately, or an unnamed vector to reuse the same categories
+#' @param filter_cond Character string or list, subject filter condition (default: NULL).
+#'   For multiple datasets, use a named or unnamed list to specify conditions
+#'   separately, or an unnamed string to reuse the same condition.
+#'   Multiple conditions separated by semicolons (intersection/AND logic):
 #'   - "ENROL|ENRYN=='Y'" - Filter enrolled subjects
 #'   - "SUBJECT|SEX=='M'" - Filter males from SUBJECT dataset
 #'   - "SUBJECT|AGE>=18" - Filter age >= 18 from SUBJECT
@@ -164,8 +194,45 @@
 #'   filter_cond = "ENROL|ENRYN=='Y'"
 #' )
 #'
+#' # Prepare multiple datasets and combine them by row
+#' prepared_tests <- prepare_test_data(
+#'   data = data,
+#'   test_dataset = c(LB = "LB", VS = "VSLONG", EG = "EGLONG"),
+#'   test_date_var = c(LB = "LBDAT", VS = "VSDAT", EG = "EGDAT"),
+#'   test_time_var = c(LB = "LBTIM", VS = NA, EG = ""),
+#'   test_yn_var = c(LB = "LBYN", VS = "VSYN", EG = "EGPERF"),
+#'   test_result_var = c(
+#'     LB = "LBORRES", VS = "VSORRES", EG = "EGORRES"
+#'   ),
+#'   test_cat_var = c(LB = "LBCAT", VS = "TNAME", EG = "TNAME"),
+#'   test_de_var = c(LB = "LBTEST", VS = "VSTEST", EG = "EGTEST"),
+#'   tb_name_var = NULL,
+#'   config_cat = list(
+#'     LB = c("CBC", "Chemistry"),
+#'     VS = "Vital signs",
+#'     EG = "12-lead ECG"
+#'   ),
+#'   filter_cond = "DSRAND|DSRANDYN=='Y'",
+#'   config = testconfig
+#' )
+#'
+#' # Unnamed single values are reused; unnamed equal-length arguments align
+#' # by position. Named arguments are recommended to avoid positional mistakes.
+#' prepared_tests <- prepare_test_data(
+#'   data = data,
+#'   test_dataset = c("LB", "VSLONG"),
+#'   test_date_var = c("LBDAT", "VSDAT"),
+#'   test_cat_var = c("LBCAT", "TNAME"),
+#'   test_result_var = c("LBORRES", "VSORRES"),
+#'   test_yn_var = c("LBYN", "VSYN"),
+#'   test_de_var = c("LBTEST", "VSTEST"),
+#'   config_cat = list(c("CBC", "Chemistry"), "Vital signs"),
+#'   filter_cond = "DSRAND|DSRANDYN=='Y'",
+#'   config = testconfig
+#' )
+#'
 #' # Then check for missing tests
-#' result <- check_missing_test(data = lb_prepared)
+#' result <- check_missing_test(data = prepared_tests)
 #' }
 #'
 #' @seealso
@@ -213,6 +280,177 @@ prepare_test_data <- function(data,
   if (missing(test_dataset) || is.null(test_dataset)) {
     stop("'test_dataset' parameter is required")
   }
+
+  # Single dataset: pass through unchanged for full backward compatibility
+  if (length(test_dataset) == 1) {
+    return(prepare_single_test_data(
+      data, test_dataset,
+      test_date_var = test_date_var, test_time_var = test_time_var,
+      test_yn_var = test_yn_var, test_result_var = test_result_var,
+      test_cat_var = test_cat_var, test_de_var = test_de_var,
+      tb_name_var = tb_name_var,
+      sv_dataset = sv_dataset, sv_visit_var = sv_visit_var,
+      sv_visitnum_var = sv_visitnum_var, sv_date_var = sv_date_var,
+      config = config, config_cat = config_cat, filter_cond = filter_cond,
+      rd_datasets = rd_datasets, rd_date_var = rd_date_var,
+      ex_datasets = ex_datasets, ex_date_var = ex_date_var, ex_time_var = ex_time_var
+    ))
+  }
+
+  # ============================================================================
+  # Multi-dataset path
+  # ============================================================================
+
+  ds_names <- names(test_dataset)
+  if (!is.null(ds_names)) {
+    if (any(ds_names == "") || anyDuplicated(ds_names)) {
+      stop("'test_dataset' names must be unique and non-empty")
+    }
+  }
+  test_dataset <- as.character(test_dataset)
+  n_ds <- length(test_dataset)
+
+  missing_ds <- setdiff(test_dataset, names(data))
+  if (length(missing_ds) > 0) {
+    stop("Test dataset(s) not found in data: ", paste(missing_ds, collapse = ", "))
+  }
+  if (!sv_dataset %in% names(data)) {
+    stop(paste0("Visit dataset not found in data: ", sv_dataset))
+  }
+
+  test_date_var <- align_arg(test_date_var, ds_names, n_ds, "test_date_var")
+  test_time_var <- align_arg(test_time_var, ds_names, n_ds, "test_time_var")
+  test_yn_var <- align_arg(test_yn_var, ds_names, n_ds, "test_yn_var")
+  test_result_var <- align_arg(test_result_var, ds_names, n_ds, "test_result_var")
+  test_cat_var <- align_arg(test_cat_var, ds_names, n_ds, "test_cat_var")
+  test_de_var <- align_arg(test_de_var, ds_names, n_ds, "test_de_var")
+  tb_name_var <- align_arg(tb_name_var, ds_names, n_ds, "tb_name_var")
+  config_cat <- align_arg(config_cat, ds_names, n_ds, "config_cat", list_mode = TRUE)
+  filter_cond <- align_arg(filter_cond, ds_names, n_ds, "filter_cond", list_mode = TRUE)
+
+  results <- lapply(seq_len(n_ds), function(i) {
+    prepare_single_test_data(
+      data, test_dataset[i],
+      test_date_var = test_date_var[[i]],
+      test_time_var = test_time_var[[i]],
+      test_yn_var = test_yn_var[[i]],
+      test_result_var = test_result_var[[i]],
+      test_cat_var = test_cat_var[[i]],
+      test_de_var = test_de_var[[i]],
+      tb_name_var = tb_name_var[[i]],
+      sv_dataset = sv_dataset, sv_visit_var = sv_visit_var,
+      sv_visitnum_var = sv_visitnum_var, sv_date_var = sv_date_var,
+      config = config, config_cat = config_cat[[i]], filter_cond = filter_cond[[i]],
+      rd_datasets = rd_datasets, rd_date_var = rd_date_var,
+      ex_datasets = ex_datasets, ex_date_var = ex_date_var, ex_time_var = ex_time_var
+    )
+  })
+
+  combined <- bind_rows(results)
+  combined <- align_columns(combined, results[[1]])
+  return(combined)
+}
+
+# is_blank -------------------------------------------------------------------
+# Treat NULL, NA, or a single empty string as "not specified".
+# Used by prepare_single_test_data so that a per-dataset character argument
+# (e.g. test_time_var = c(LB="LBTIM", VS=NA, EG="EG2TIM", PE1="")) means
+# "this dataset does not need that variable" -> derived column set to NA,
+# without a spurious "column not found" warning.
+is_blank <- function(x) {
+  is.null(x) || (length(x) == 1 && (is.na(x) || x == ""))
+}
+
+# align_arg ------------------------------------------------------------------
+align_arg <- function(x, ds_names, n_ds, arg_name, list_mode = FALSE) {
+  if (is.null(x)) {
+    return(rep(list(NULL), n_ds))
+  }
+
+  x_names <- names(x)
+  has_names <- !is.null(x_names) && !all(x_names == "")
+
+  if (has_names) {
+    if (is.null(ds_names)) {
+      stop(
+        "'", arg_name, "' has names but 'test_dataset' is unnamed. ",
+        "Either name 'test_dataset' or do not name '", arg_name, "'."
+      )
+    }
+    missing_in_x <- setdiff(ds_names, x_names)
+    extra_in_x <- setdiff(x_names, ds_names)
+    if (length(missing_in_x) > 0 || length(extra_in_x) > 0) {
+      msg <- paste0(
+        "'", arg_name, "' names do not match 'test_dataset' names."
+      )
+      if (length(missing_in_x) > 0) {
+        msg <- paste0(msg, " Missing: ", paste(missing_in_x, collapse = ", "), ".")
+      }
+      if (length(extra_in_x) > 0) {
+        msg <- paste0(msg, " Extra: ", paste(extra_in_x, collapse = ", "), ".")
+      }
+      stop(msg)
+    }
+    if (list_mode) {
+      return(x[ds_names])
+    }
+    out <- as.list(x[ds_names])
+    names(out) <- NULL
+    return(out)
+  }
+
+  # No names
+  if (length(x) == 1) {
+    return(rep(list(x), n_ds))
+  }
+  if (length(x) == n_ds) {
+    if (list_mode) {
+      return(as.list(x))
+    }
+    return(as.list(x))
+  }
+
+  stop(
+    "'", arg_name, "' length is invalid. Expected length 1 or ", n_ds,
+    " (number of test datasets), got ", length(x), "."
+  )
+}
+
+# align_columns --------------------------------------------------------------
+align_columns <- function(df, template) {
+  template_cols <- names(template)
+  df_cols <- names(df)
+  first_cols <- intersect(template_cols, df_cols)
+  extra_cols <- setdiff(df_cols, template_cols)
+  df <- df[, c(first_cols, extra_cols), drop = FALSE]
+  return(df)
+}
+
+# prepare_single_test_data ---------------------------------------------------
+prepare_single_test_data <- function(data,
+                                     test_dataset,
+                                     test_date_var = getOption("pdchecker.test_date_var", "LBDAT"),
+                                     test_time_var = getOption("pdchecker.test_time_var", NULL),
+                                     test_yn_var = getOption("pdchecker.test_yn_var", "YN"),
+                                     test_result_var = getOption("pdchecker.test_result_var", "ORRES"),
+                                     test_cat_var = getOption("pdchecker.test_cat_var", "LBCAT"),
+                                     test_de_var = getOption("pdchecker.test_de_var", NULL),
+                                     tb_name_var = getOption("pdchecker.tb_name_var", NULL),
+                                     sv_dataset = getOption("pdchecker.sv_dataset", "SV"),
+                                     sv_visit_var = getOption("pdchecker.sv_visit_var", "VISIT"),
+                                     sv_visitnum_var = getOption("pdchecker.sv_visitnum_var", "VISITNUM"),
+                                     sv_date_var = getOption("pdchecker.sv_date_var", "SVDAT"),
+                                     config = NULL,
+                                     config_cat = NULL,
+                                     filter_cond = NULL,
+                                     rd_datasets = getOption("pdchecker.rd_datasets", "RAND"),
+                                     rd_date_var = getOption("pdchecker.rd_date_var", "RANDDT"),
+                                     ex_datasets = getOption("pdchecker.ex_datasets", "EX"),
+                                     ex_date_var = getOption("pdchecker.ex_date_var", "EXSTDAT"),
+                                     ex_time_var = getOption("pdchecker.ex_time_var", NULL)) {
+  # ============================================================================
+  # Parameter validation
+  # ============================================================================
 
   if (!test_dataset %in% names(data)) {
     stop(paste0("Test dataset not found in data: ", test_dataset))
@@ -346,11 +584,13 @@ prepare_test_data <- function(data,
     mutate(VISITNUM = as.character(VISITNUM))
 
   # Handle test_cat_var
-  if (!is.null(test_cat_var) && test_cat_var != "" && test_cat_var %in% names(test_data_standard)) {
+  if (!is_blank(test_cat_var) && test_cat_var %in% names(test_data_standard)) {
     test_data_standard$TESTCAT_orig <- test_data_standard[[test_cat_var]]
   } else {
-    if (!is.null(test_cat_var) && test_cat_var != "" && !test_cat_var %in% names(test_data_standard)) {
-      warning(paste0("Column not found in test dataset: ", test_cat_var, ", TESTCAT will be set to NA"))
+    if (!is_blank(test_cat_var) && !test_cat_var %in% names(test_data_standard)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_cat_var, ", TESTCAT will be set to NA")
+      )
     }
     test_data_standard$TESTCAT_orig <- NA_character_
   }
@@ -370,7 +610,7 @@ prepare_test_data <- function(data,
   # ============================================================================
 
   # TBNAME
-  if (!is.null(tb_name_var) && tb_name_var != "" && tb_name_var %in% names(merged_data)) {
+  if (!is_blank(tb_name_var) && tb_name_var %in% names(merged_data)) {
     merged_data$TBNAME <- merged_data[[tb_name_var]]
   } else {
     merged_data$TBNAME <- test_dataset
@@ -379,49 +619,67 @@ prepare_test_data <- function(data,
   # TESTCAT already exists from skeleton (via config), no additional handling needed
 
   # TESTDE
-  if (!is.null(test_de_var) && test_de_var != "" && test_de_var %in% names(merged_data)) {
-    merged_data$TESTDE <- merged_data[[test_de_var]]
+  if (!is_blank(test_de_var) && test_de_var %in% names(merged_data)) {
+    merged_data$TESTDE <- as.character(merged_data[[test_de_var]])
   } else {
-    if (!is.null(test_de_var) && test_de_var != "" && !test_de_var %in% names(merged_data)) {
-      warning(paste0("Column not found in test dataset: ", test_de_var, ", TESTDE will be set to NA"))
+    if (!is_blank(test_de_var) && !test_de_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_de_var, ", TESTDE will be set to NA")
+      )
     }
-    merged_data$TESTDE <- NA
+    merged_data$TESTDE <- NA_character_
   }
 
   # TESTYN
-  if (test_yn_var %in% names(merged_data)) {
-    merged_data$TESTYN <- merged_data[[test_yn_var]]
+  if (!is_blank(test_yn_var) && test_yn_var %in% names(merged_data)) {
+    merged_data$TESTYN <- as.character(merged_data[[test_yn_var]])
   } else {
-    warning(paste0("Column not found in test dataset: ", test_yn_var, ", TESTYN will be set to NA"))
-    merged_data$TESTYN <- NA
+    if (!is_blank(test_yn_var) && !test_yn_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_yn_var, ", TESTYN will be set to NA")
+      )
+    }
+    merged_data$TESTYN <- NA_character_
   }
 
   # TESTDAT
-  if (test_date_var %in% names(merged_data)) {
+  if (!is_blank(test_date_var) && test_date_var %in% names(merged_data)) {
     merged_data$TESTDAT <- merged_data[[test_date_var]]
   } else {
-    warning(paste0("Column not found in test dataset: ", test_date_var, ", TESTDAT will be set to NA"))
+    if (!is_blank(test_date_var) && !test_date_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_date_var, ", TESTDAT will be set to NA")
+      )
+    }
     merged_data$TESTDAT <- NA
   }
 
   # TESTTIM
-  if (!is.null(test_time_var) && test_time_var != "" && test_time_var %in% names(merged_data)) {
-    merged_data$TESTTIM <- merged_data[[test_time_var]]
+  if (!is_blank(test_time_var) && test_time_var %in% names(merged_data)) {
+    merged_data$TESTTIM <- as.character(merged_data[[test_time_var]])
   } else {
-    if (!is.null(test_time_var) && test_time_var != "" && !test_time_var %in% names(merged_data)) {
-      warning(paste0("Column not found in test dataset: ", test_time_var, ", TESTTIM will be set to NA"))
+    if (!is_blank(test_time_var) && !test_time_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_time_var, ", TESTTIM will be set to NA")
+      )
     }
-    merged_data$TESTTIM <- NA
+    merged_data$TESTTIM <- NA_character_
   }
 
   # ORRES
-  if (test_result_var %in% names(merged_data)) {
+  if (!is_blank(test_result_var) && test_result_var %in% names(merged_data)) {
     if (test_result_var != "ORRES") {
-      merged_data$ORRES <- merged_data[[test_result_var]]
+      merged_data$ORRES <- as.character(merged_data[[test_result_var]])
+    } else {
+      merged_data$ORRES <- as.character(merged_data$ORRES)
     }
   } else {
-    warning(paste0("Column not found in test dataset: ", test_result_var, ", ORRES will be set to NA"))
-    merged_data$ORRES <- NA
+    if (!is_blank(test_result_var) && !test_result_var %in% names(merged_data)) {
+      warning(
+        paste0("Column not found in test dataset '", test_dataset, "': ", test_result_var, ", ORRES will be set to NA")
+      )
+    }
+    merged_data$ORRES <- NA_character_
   }
 
   # ============================================================================

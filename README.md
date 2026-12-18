@@ -98,6 +98,82 @@ all_results <- combine_check_results(
 generate_excel_report(all_results, "pd_report.xlsx")
 ```
 
+## 多数据集检查准备
+
+`prepare_test_data()` 可以一次处理多个检查数据集（如 LB、VSLONG、EGLONG），分别完成变量映射和访视合并后，自动按行合并为一个数据框。推荐使用**命名向量**对齐各数据集的参数，避免顺序错位：
+
+```r
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c(LB = "LB", VS = "VSLONG", EG = "EGLONG"),
+  test_date_var = c(LB = "LBDAT", VS = "VSDAT", EG = "EGDAT"),
+  test_time_var = c(LB = "LBTIM", VS = NA, EG = ""),
+  test_yn_var = c(LB = "LBYN", VS = "VSYN", EG = "EGPERF"),
+  test_result_var = c(
+    LB = "LBORRES", VS = "VSORRES", EG = "EGORRES"
+  ),
+  test_cat_var = c(LB = "LBCAT", VS = "TNAME", EG = "TNAME"),
+  test_de_var = c(LB = "LBTEST", VS = "VSTEST", EG = "EGTEST"),
+  tb_name_var = NULL,
+  config_cat = list(
+    LB = c("血常规", "血生化", "尿常规", "凝血功能"),
+    VS = "生命体征",
+    EG = "12-导联心电图"
+  ),
+  filter_cond = "DSRAND|DSRANDYN=='是'",
+  config = testconfig
+)
+
+# 合并后的结果可直接用于下游检查
+missing_tests <- check_missing_test(prepared_tests)
+```
+
+其中 `data` 是包含所有原始数据集的列表，`test_dataset` 的**值**必须是列表中的数据集名称。所有数据集共享同一个 `config`，`config_cat` 指定各数据集需要保留的检查类别。若使用 `read_testwp_file()` 的输出作为 `config`，还可以继续调用 `generate_test_window_dates()` 和 `check_test_window()` 进行超窗检查。
+
+**多数据集参数规则：**
+
+| 参数类型 | 用法 |
+| --- | --- |
+| 7 个变量映射参数：`test_date_var`、`test_time_var`、`test_yn_var`、`test_result_var`、`test_cat_var`、`test_de_var`、`tb_name_var` | 命名向量按 `test_dataset` 的名字对齐；无名单值复用于所有数据集；无名等长向量按顺序对齐 |
+| `config_cat` | 命名 list 按名字对齐；无名单值向量复用于所有数据集；无名等长 list 按顺序对齐 |
+| `filter_cond` | 命名 list 按名字对齐；无名字符串复用于所有数据集；无名等长 list 按顺序对齐 |
+| `config` | 始终为一份共享的数据框，不参与名字或位置对齐 |
+
+- 命名参数的名字集合必须与 `test_dataset` 的名字集合一致，但顺序可以不同。
+- 对单个数据集，变量映射参数取 `NULL`、`NA` 或 `""` 均表示“不指定该变量”，对应派生列设为 `NA`，不会因缺少该列产生警告。
+- `tb_name_var = NULL`、`NA` 或 `""` 时，`TBNAME` 使用 `test_dataset` 的**值**，例如 `"LB"`、`"VSLONG"`。
+- 只传入一个 `test_dataset` 时保持原有单数据集行为；例如 `config_cat = c("血常规", "血生化")` 仍表示同时筛选多个类别。
+
+以下示例展示**无名单值复用**和**按位置对齐**。为了减少顺序错位，实际使用时更推荐上面的命名方式：
+
+```r
+# 两个数据集共用结果变量名、检查类别和筛选条件
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c(LB = "LB", VS = "VSLONG"),
+  test_date_var = c(LB = "LBDAT", VS = "VSDAT"),
+  test_cat_var = c(LB = "LBCAT", VS = "TNAME"),
+  test_result_var = "ORRES",
+  config_cat = c("血常规", "血生化"),
+  filter_cond = "DSRAND|DSRANDYN=='是'",
+  config = testconfig
+)
+
+# test_dataset 无名字时，各参数按位置一一对应
+prepared_tests <- prepare_test_data(
+  data = data,
+  test_dataset = c("LB", "VSLONG"),
+  test_date_var = c("LBDAT", "VSDAT"),
+  test_cat_var = c("LBCAT", "TNAME"),
+  test_result_var = c("LBORRES", "VSORRES"),
+  test_yn_var = c("LBYN", "VSYN"),
+  test_de_var = c("LBTEST", "VSTEST"),
+  config_cat = list(c("血常规", "血生化"), "生命体征"),
+  filter_cond = "DSRAND|DSRANDYN=='是'",
+  config = testconfig
+)
+```
+
 ## 外部配置文件说明
 
 pdchecker 需要两个外部配置文件：**访视计划文件**和**检查项配置文件**，均支持 Excel（`.xlsx`/`.xls`）和 CSV 格式。
@@ -278,7 +354,7 @@ testwp <- read_testwp_file("test_wp.xlsx", sheet_name = "QL0911-302", visitcode 
 | `get_eot_date()`                 | 提取治疗结束日期（支持多 EOT 数据集，取最大日期）      |
 | `get_eos_date()`                 | 提取研究结束日期                               |
 | `generate_planned_visit_dates()` | 根据访视计划和临床数据生成计划访视日期与窗口；默认从 **CYCDAY** 读取各周期间隔 |
-| `prepare_test_data()`            | 准备和标准化检查项数据，用于检查项缺失检查                  |
+| `prepare_test_data()`            | 准备和标准化单个或多个检查数据集，用于检查项缺失和超窗检查 |
 | `generate_test_window_dates()`   | 解析检查项锚点日期并推导窗口范围（含小时级窗口），用于检查项超窗检查 |
 
 ### 方案偏离检查

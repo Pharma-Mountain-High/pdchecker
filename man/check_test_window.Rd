@@ -116,7 +116,7 @@ if (result$has_deviation) {
 \code{\link{check_missing_test}} for checking missing tests
 \code{\link{check_visit_window}} for checking visit window deviations
 
-Other test checks:
-\code{\link[=check_missing_test]{check_missing_test()}}
+Other test checks: 
+\code{\link{check_missing_test}()}
 }
 \concept{test checks}

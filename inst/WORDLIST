@@ -37,6 +37,7 @@ eCRF
 EDC
 ee
 EG
+EGLONG
 eGFR
 ENROL
 ENRYN
@@ -165,6 +166,7 @@ visitday
 VISITDAY
 VISITNUM
 visittype
+VSLONG
 VSDAT
 WBC
 wp
